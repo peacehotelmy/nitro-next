@@ -10,7 +10,7 @@ import { memo, useMemo, useState } from 'react';
 import { ChatHistoryChatEntry, ChatHistoryEntry, useChatHistoryActions, useChatHistoryStore } from '#base/context/chat-history';
 import { useTranslation } from '#base/context/system';
 import { useChatBubbleVisual, useViewportSize } from '#base/hooks';
-import { Box, Frame, Region, ScrollArea, Shape, TextInput, ThemeText } from '#base/theme';
+import { Box, Frame, LayoutImage, Region, ScrollArea, Shape, TextInput, ThemeImage, ThemeText } from '#base/theme';
 import { ChatBubbleBody } from '#base/views/room-widgets/chat/ChatBubbleBody';
 
 const WIDTH = 380;
@@ -38,7 +38,6 @@ const HEADER_COLOR = '#e5e5e5';
 const HEADER_HOVER = '#dedede';
 const HEADER_OPEN = '#e1e1e1';
 const HEADER_TEXT = '#1a1a1e';
-const CHEVRON = '#555555';
 const MUTED = '#8a8a8a';
 
 interface RoomSession {
@@ -54,6 +53,12 @@ const groupByRoom = (entries: readonly ChatHistoryEntry[], unknownRoom: string):
 
     for (const entry of entries) {
         if (entry.kind === 'roomChange') {
+            // The same room again (entered twice, or its data twice): still the one section.
+            if (current && (current.roomName === entry.roomName)) continue;
+
+            // A room left with nothing said in it has no section.
+            if (current && !current.lines.length) sessions.pop();
+
             current = { key: `room:${entry.id}`, roomName: entry.roomName, lines: [] };
             sessions.push(current);
         } else {
@@ -127,20 +132,9 @@ const HistoryLine = memo(({ entry }: { entry: ChatHistoryChatEntry }) => {
 
 HistoryLine.displayName = 'HistoryLine';
 
-/** The section's fold marker: pointing right when shut, down when open. */
+/** The section's fold marker: the friend list's own arrows, right when shut, down when open. */
 const Chevron = ({ open }: { open: boolean }) => (
-    <pixiGraphics
-        eventMode="none"
-        layout={{ width: 10, height: 10 }}
-        draw={(graphics) => {
-            graphics.clear();
-
-            if (open) graphics.moveTo(1, 3).lineTo(5, 7).lineTo(9, 3);
-            else graphics.moveTo(3, 1).lineTo(7, 5).lineTo(3, 9);
-
-            graphics.stroke({ width: 1.6, color: CHEVRON, cap: 'round', join: 'round' });
-        }}
-    />
+    <ThemeImage src={LayoutImage(`habbo-friend-list-com/${open ? 'arrow_down_black' : 'arrow_right_black'}.png`)} />
 );
 
 const RoomSection = ({ session, open, onToggle, noMessages }: { session: RoomSession; open: boolean; onToggle: () => void; noMessages: string }) => {
@@ -170,7 +164,7 @@ const RoomSection = ({ session, open, onToggle, noMessages }: { session: RoomSes
                     color={hovered ? HEADER_HOVER : (open ? HEADER_OPEN : HEADER_COLOR)}
                     strokeThickness={0}
                     radius={4}
-                    layout={{ position: 'absolute', left: 1, top: 1, width: WIDTH - (PADDING * 2) - SCROLLBAR_ROOM - 2, height: HEADER_HEIGHT - (open ? 1 : 2) }}
+                    layout={{ position: 'absolute', left: 1, top: 1, right: 1, height: HEADER_HEIGHT - (open ? 1 : 2) }}
                 />
                 <ThemeText
                     text={`<b>${session.roomName.replace(/</g, '&lt;')}</b>`}
@@ -292,10 +286,10 @@ export const ChatHistoryWindowView = () => {
                             <ScrollArea
                                 variant="100"
                                 scrollEndKey={searching ? undefined : `${entries.at(-1)?.id ?? 0}`}
-                                layout={{ width: '100%', height: resultsHeight, paddingLeft: PADDING, paddingTop: PADDING, paddingBottom: PADDING, paddingRight: 2 }}
+                                layout={{ width: '100%', height: resultsHeight, paddingLeft: PADDING, paddingTop: PADDING, paddingBottom: PADDING, paddingRight: PADDING, gap: 4 }}
                                 contentLayout={{ position: 'relative', width: '100%', flexDirection: 'column' }}
                             >
-                                <Box layout={{ flexDirection: 'column', gap: SECTION_GAP, width: WIDTH - (PADDING * 2) - SCROLLBAR_ROOM }}>
+                                <Box layout={{ flexDirection: 'column', gap: SECTION_GAP, width: '100%' }}>
                                     {sessions.map((session, index) => (
                                         <RoomSection
                                             key={session.key}
