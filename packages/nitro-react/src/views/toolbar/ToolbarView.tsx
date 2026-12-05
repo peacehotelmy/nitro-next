@@ -43,7 +43,7 @@
 import { CatalogTypeEnum, NoobnessLevelEnum, RoomDoorModeEnum, RoomObjectCategoryEnum } from '@nitrodevco/nitro-api';
 import { GetTicker } from '@nitrodevco/nitro-renderer';
 import { Container as PixiContainer, FederatedPointerEvent, Ticker } from 'pixi.js';
-import { useCallback, useEffect, useLayoutEffect, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 
 import { checkGameDirectory, goToHomeRoom, openClientLink, openProfile, quitRoom, showOwnRooms, showQuests, startTakingPhoto, toggleCatalog, toggleNavigator, trackEventLog } from '#base/commands';
 import { useClientModulesStore } from '#base/context/client-modules';
@@ -65,6 +65,8 @@ import { configReader } from '#base/utils';
 import { FriendBarView } from '#base/views/friend-bar/FriendBarView';
 import { UnseenItemCounterView } from '#base/views/shared/UnseenItemCounterView';
 
+import { ANIMATED_TOOLBAR_ICONS_KEY, parseAnimatedToolbarIcons } from './animatedToolbarIcons';
+import { AnimatedToolbarIconView } from './AnimatedToolbarIconView';
 import { ToolbarExtendedMenu } from './ToolbarExtendedMenu';
 import { useMeMenuIcon } from './useMeMenuIcon';
 
@@ -221,6 +223,10 @@ export const ToolbarView = () => {
     const gamesEnabled = useConfigBoolean('games_icon_enabled');
     const showWiredMenuButton = useWiredShowToolbarMenuButton();
     const cameraLaunchPosition = useConfigValue<string>('camera.launch.ui.position');
+    // Not Flash's: a theme's icons that play a strip while hovered (`toolbar.icons.animated`).
+    const animatedIconsValue = useConfigValue<unknown>(ANIMATED_TOOLBAR_ICONS_KEY);
+    const animatedIcons = useMemo(() => parseAnimatedToolbarIcons(animatedIconsValue), [ animatedIconsValue ]);
+    const [ hoveredIcon, setHoveredIcon ] = useState<string | undefined>(undefined);
     const cameraAllowed = useOwnPerkAllowed(PerkCodes.Camera);
     // `RoomUI.defineToolbarState`: a new user in a new user lobby gets its `VISIBLE_NOOB` icons.
     const lobbiesEnabled = useSystemStore(x => configReader(x.config).configBoolean('nux.lobbies.enabled'));
@@ -461,9 +467,35 @@ export const ToolbarView = () => {
         const shown = running ? (inSource || inTarget) : inTarget;
 
         const binding = bindings[toggle.name];
+        const animatedIcon = animatedIcons[toggle.name];
+
+        if (animatedIcon) {
+            // The strip stands in for the layout's bitmap, centred in the icon's region.
+            const bitmapName = `icons_toolbar_${toggle.name.toLowerCase()}`;
+
+            bindings[bitmapName] = { ...bindings[bitmapName], visible: false };
+        }
 
         bindings[toggle.name] = {
             ...binding,
+            ...(animatedIcon && {
+                onPointerOver: () => setHoveredIcon(toggle.name),
+                onPointerOut: () => setHoveredIcon(current => ((current === toggle.name) ? undefined : current)),
+                children: (
+                    <>
+                        <Box
+                            pointerTransparent
+                            layout={{ position: 'absolute', left: 0, top: 0, ...sizeOf(toggle.name), justifyContent: 'center', alignItems: 'center' }}
+                        >
+                            <AnimatedToolbarIconView
+                                icon={animatedIcon}
+                                hovered={hoveredIcon === toggle.name}
+                            />
+                        </Box>
+                        {binding?.children}
+                    </>
+                ),
+            }),
             visible: shown,
             alpha,
             // `onIconClick`: `toggleWindowVisibility(name)` - the icon's own action, then its EventLog - and `hideMatchingHint(name)`.
