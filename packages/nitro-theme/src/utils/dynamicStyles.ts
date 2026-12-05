@@ -39,6 +39,8 @@ export interface DynamicStyleRule {
     /** ARGB. */
     etchingColor?: number;
     etchingPoint?: readonly [ number, number ];
+    /** Not Flash's: the etching blurred by this much (Pixi blur strength), a glow rather than a hard copy. */
+    etchingBlur?: number;
 }
 
 type DynamicStyleRules = Partial<Record<InteractionState, DynamicStyleRule>>;
@@ -126,14 +128,101 @@ export const DYNAMIC_STYLES: Record<DynamicStyleName, DynamicStyleDefinition> = 
     button: BUTTON,
 };
 
-/** `DynamicStyle.getStyleByWindowState` for the host (`role` undefined) or a tagged child. */
-export const resolveDynamicStyleRule = (name: DynamicStyleName, role: DynamicStyleRole | undefined, state: InteractionState): DynamicStyleRule => {
+/**
+ * Not Flash's: `dynamic.styles.overrides`, a hotel's changes to the styles - by style name, the
+ * host's rules (`host`) and a tagged child's (`children.icon`, `children.bg`), by state (`default`,
+ * `hovering`, `pressed`, `disabled`), each field over the style's own:
+ * `{ "lifted_hover": { "children": { "icon": { "hovering": { "colorTransform": [1.5,1.5,1.5,1,0,0,0,0], "etchingColor": "#b358c2ee", "etchingPoint": [2,2], "etchingBlur": 2 } } } } }`.
+ * `etchingColor` is a number (ARGB) or `#aarrggbb`.
+ */
+export const DYNAMIC_STYLE_OVERRIDES_KEY = 'dynamic.styles.overrides';
+
+export type DynamicStyleOverrides = Partial<Record<DynamicStyleName, { host?: DynamicStyleRules; children?: Partial<Record<DynamicStyleRole, DynamicStyleRules>> }>>;
+
+const STATES: readonly InteractionState[] = [ 'default', 'hovering', 'pressed', 'disabled' ];
+
+const finite = (value: unknown, min: number, max: number): value is number => (typeof value === 'number') && Number.isFinite(value) && (value >= min) && (value <= max);
+
+const readRule = (value: unknown): DynamicStyleRule | undefined => {
+    if (!value || (typeof value !== 'object')) return undefined;
+
+    const source = value as Record<string, unknown>;
+    const rule: DynamicStyleRule = {};
+
+    if (finite(source.offsetX, -50, 50)) rule.offsetX = source.offsetX;
+    if (finite(source.offsetY, -50, 50)) rule.offsetY = source.offsetY;
+    if (Array.isArray(source.colorTransform) && (source.colorTransform.length === 8) && source.colorTransform.every(x => finite(x, -255, 255))) rule.colorTransform = source.colorTransform as unknown as DynamicStyleRule['colorTransform'];
+    if (finite(source.etchingColor, 0, 0xffffffff)) rule.etchingColor = source.etchingColor;
+    else if ((typeof source.etchingColor === 'string') && /^#[0-9a-f]{8}$/i.test(source.etchingColor)) rule.etchingColor = Number.parseInt(source.etchingColor.slice(1), 16);
+    if (Array.isArray(source.etchingPoint) && (source.etchingPoint.length === 2) && source.etchingPoint.every(x => finite(x, -50, 50))) rule.etchingPoint = source.etchingPoint as unknown as readonly [ number, number ];
+    if (finite(source.etchingBlur, 0, 20)) rule.etchingBlur = source.etchingBlur;
+
+    return Object.keys(rule).length ? rule : undefined;
+};
+
+const readRules = (value: unknown): DynamicStyleRules | undefined => {
+    if (!value || (typeof value !== 'object')) return undefined;
+
+    const rules: DynamicStyleRules = {};
+
+    for (const state of STATES) {
+        const rule = readRule((value as Record<string, unknown>)[state]);
+
+        if (rule) rules[state] = rule;
+    }
+
+    return Object.keys(rules).length ? rules : undefined;
+};
+
+let lastOverridesValue: unknown;
+let lastOverrides: DynamicStyleOverrides = {};
+
+/** The variable's value (the object, or it as JSON text) as overrides; the last one's answer kept. */
+export const parseDynamicStyleOverrides = (value: unknown): DynamicStyleOverrides => {
+    if (value === lastOverridesValue) return lastOverrides;
+
+    let parsed = value;
+
+    if (typeof parsed === 'string') {
+        try {
+            parsed = JSON.parse(parsed) as unknown;
+        } catch {
+            parsed = undefined;
+        }
+    }
+
+    const overrides: DynamicStyleOverrides = {};
+
+    if (parsed && (typeof parsed === 'object')) {
+        for (const name of Object.keys(DYNAMIC_STYLES) as DynamicStyleName[]) {
+            const entry = (parsed as Record<string, unknown>)[name] as Record<string, unknown> | undefined;
+
+            if (!entry || (typeof entry !== 'object')) continue;
+
+            const host = readRules(entry.host);
+            const childSource = (entry.children && (typeof entry.children === 'object')) ? entry.children as Record<string, unknown> : {};
+            const icon = readRules(childSource.icon);
+            const bg = readRules(childSource.bg);
+            const children = { ...(icon && { icon }), ...(bg && { bg }) };
+
+            if (host || icon || bg) overrides[name] = { ...(host && { host }), ...((icon || bg) && { children }) };
+        }
+    }
+
+    lastOverridesValue = value;
+    lastOverrides = overrides;
+
+    return overrides;
+};
+
+/** `DynamicStyle.getStyleByWindowState` for the host (`role` undefined) or a tagged child, a hotel's override over it. */
+export const resolveDynamicStyleRule = (name: DynamicStyleName, role: DynamicStyleRole | undefined, state: InteractionState, overrides?: DynamicStyleOverrides): DynamicStyleRule => {
     const definition = DYNAMIC_STYLES[name] as DynamicStyleDefinition | undefined;
     const rules = role ? definition?.children[role] : definition?.host;
+    const override = role ? overrides?.[name]?.children?.[role]?.[state] : overrides?.[name]?.host?.[state];
+    const own = (state === 'disabled') ? (rules?.disabled ?? DISABLED_RULE) : (rules?.[state] ?? EMPTY_RULE);
 
-    if (state === 'disabled') return rules?.disabled ?? DISABLED_RULE;
-
-    return rules?.[state] ?? EMPTY_RULE;
+    return override ? { ...own, ...override } : own;
 };
 
 /**
@@ -153,7 +242,7 @@ export interface DynamicStyleEffect {
     alpha?: number;
     brighten?: number;
     amplify?: number;
-    etching?: { color: string; alpha: number; x: number; y: number };
+    etching?: { color: string; alpha: number; x: number; y: number; blur?: number };
 }
 
 const byte = (value: number): number => Math.max(0, Math.min(255, Math.round(value)));
@@ -182,7 +271,7 @@ export const dynamicStyleEffect = (rule: DynamicStyleRule): DynamicStyleEffect =
     const etchingAlpha = rule.etchingColor === undefined ? 0 : ((rule.etchingColor >>> 24) & 0xff) / 255;
 
     if (etchingAlpha > 0 && rule.etchingPoint) {
-        effect.etching = { color: toCssHexColor(rule.etchingColor ?? 0), alpha: etchingAlpha, x: rule.etchingPoint[0], y: rule.etchingPoint[1] };
+        effect.etching = { color: toCssHexColor((rule.etchingColor ?? 0) & 0xffffff), alpha: etchingAlpha, x: rule.etchingPoint[0], y: rule.etchingPoint[1], ...(rule.etchingBlur && { blur: rule.etchingBlur }) };
     }
 
     return effect;

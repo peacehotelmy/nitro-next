@@ -1,12 +1,16 @@
 import { useContext, useMemo } from 'react';
 
 import { InteractionState } from '../hooks/useInteractionState';
-import { DYNAMIC_STYLES, DynamicStyleEffect, dynamicStyleEffect, DynamicStyleName, DynamicStyleRole, resolveDynamicStyleRule } from '../utils/dynamicStyles';
+import { useThemeConfigValue } from '../host';
+import { DYNAMIC_STYLE_OVERRIDES_KEY, DYNAMIC_STYLES, DynamicStyleEffect, dynamicStyleEffect, DynamicStyleName, DynamicStyleRole, parseDynamicStyleOverrides, resolveDynamicStyleRule } from '../utils/dynamicStyles';
 import { DynamicStyleContext } from './DynamicStyleContext';
 
 /** The host's own rule for its current state - `undefined` when the component names no style. */
-export const useHostDynamicStyleEffect = (name: DynamicStyleName | undefined, state: InteractionState): DynamicStyleEffect | undefined =>
-    useMemo(() => (name ? dynamicStyleEffect(resolveDynamicStyleRule(name, undefined, state)) : undefined), [ name, state ]);
+export const useHostDynamicStyleEffect = (name: DynamicStyleName | undefined, state: InteractionState): DynamicStyleEffect | undefined => {
+    const overrides = parseDynamicStyleOverrides(useThemeConfigValue<unknown>(DYNAMIC_STYLE_OVERRIDES_KEY));
+
+    return useMemo(() => (name ? dynamicStyleEffect(resolveDynamicStyleRule(name, undefined, state, overrides)) : undefined), [ name, state, overrides ]);
+};
 
 /**
  * A tagged child's rule for the nearest host's state - `undefined` outside a host, without a
@@ -17,8 +21,9 @@ export const useDynamicStyleEffect = (role: DynamicStyleRole | undefined): Dynam
     const host = useContext(DynamicStyleContext);
     const name = host?.name;
     const state = host?.state ?? 'default';
+    const overrides = parseDynamicStyleOverrides(useThemeConfigValue<unknown>(DYNAMIC_STYLE_OVERRIDES_KEY));
 
-    return useMemo(() => ((name && role && DYNAMIC_STYLES[name].children[role]) ? dynamicStyleEffect(resolveDynamicStyleRule(name, role, state)) : undefined), [ name, role, state ]);
+    return useMemo(() => ((name && role && DYNAMIC_STYLES[name].children[role]) ? dynamicStyleEffect(resolveDynamicStyleRule(name, role, state, overrides)) : undefined), [ name, role, state, overrides ]);
 };
 
 /**

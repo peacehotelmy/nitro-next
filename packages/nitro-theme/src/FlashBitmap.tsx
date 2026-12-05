@@ -1,5 +1,5 @@
-import { BLEND_MODES, Container as PixiContainer, EventMode, FederatedPointerEvent, Graphics as PixiGraphics, Rectangle, Texture } from 'pixi.js';
-import { forwardRef, Fragment, useState } from 'react';
+import { BLEND_MODES, BlurFilter, Container as PixiContainer, EventMode, FederatedPointerEvent, Graphics as PixiGraphics, Rectangle, Texture } from 'pixi.js';
+import { forwardRef, Fragment, useEffect, useMemo, useState } from 'react';
 
 import { BoxLayout } from './Box';
 import { alphaAt, getTextureAlpha, getTextureRotated, getTextureSilhouette, greyscaleLuminance, useLayoutSize } from './hooks';
@@ -121,6 +121,11 @@ export const FlashBitmap = forwardRef<PixiContainer, FlashBitmapProps>(({
 }, ref) => {
     const [ host, setHost ] = useState<PixiContainer | null>(null);
     const [ mask, setMask ] = useState<PixiGraphics | null>(null);
+    // Not Flash's: a style's etching blurred into a glow (`etchingBlur`, `dynamic.styles.overrides`).
+    const blurStrength = effect?.etching?.blur ?? 0;
+    const etchingBlur = useMemo(() => ((blurStrength > 0) ? new BlurFilter({ strength: blurStrength, quality: 3 }) : undefined), [ blurStrength ]);
+
+    useEffect(() => () => etchingBlur?.destroy(), [ etchingBlur ]);
     const measured = useLayoutSize(host);
     const zoomX = vars.zoomX ?? 1;
     const zoomY = vars.zoomY ?? 1;
@@ -272,7 +277,7 @@ export const FlashBitmap = forwardRef<PixiContainer, FlashBitmapProps>(({
         );
     }
 
-    const sprite = (key: string, spriteTexture: Texture, x: number, y: number, props: { tint?: string; alpha?: number; blendMode?: BLEND_MODES }) => (
+    const sprite = (key: string, spriteTexture: Texture, x: number, y: number, props: { tint?: string; alpha?: number; blendMode?: BLEND_MODES; filters?: BlurFilter[] }) => (
         <pixiSprite
             key={key}
             texture={spriteTexture}
@@ -309,7 +314,7 @@ export const FlashBitmap = forwardRef<PixiContainer, FlashBitmapProps>(({
             )}
             {tiles.map((tile, index) => (
                 <Fragment key={index}>
-                    {etchingTexture && sprite('etch', etchingTexture, tile.x + etchingPoint.x, tile.y + etchingPoint.y, { alpha: etchingAlpha })}
+                    {etchingTexture && sprite('etch', etchingTexture, tile.x + etchingPoint.x, tile.y + etchingPoint.y, { alpha: etchingAlpha, ...(etchingBlur && { filters: [ etchingBlur ] }) })}
                     {sprite('bitmap', source, tile.x, tile.y, { tint: resolvedTint })}
                     {effect?.amplify && sprite('amplify', source, tile.x, tile.y, { tint: resolvedTint, alpha: effect.amplify, blendMode: 'add' })}
                     {brightenTexture && effect?.brighten && sprite('brighten', brightenTexture, tile.x, tile.y, { alpha: effect.brighten, blendMode: 'add' })}
