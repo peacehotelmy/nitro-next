@@ -95,3 +95,10 @@ void test('a whisper\'s name and message each as the theme styles them, Flash\'s
     // A shout keeps its bold message; a line that hides the name has none.
     assert.deepEqual(themedChatBubbleLine(undefined, 'HEY', 'shout', { alpha: 0.9 }), { markup: '<b>HEY</b>', alpha: 0.9 });
 });
+
+// The case: a hotel coming from a CSS client wanted its bubbles to glide and pop in, not jump: Flash moves them evenly in 150 ms and shows them at once.
+void test('motion: a longer eased move and an entrance, values out of range or of the wrong type left out', () => {
+    assert.deepEqual(parseChatBubbleTheme({ motion: { moveMs: 600, easing: 'easeOut', appearMs: 500, appearScale: 0.25, appearOffsetY: 40 } }), { motion: { moveMs: 600, easing: 'easeOut', appearMs: 500, appearScale: 0.25, appearOffsetY: 40 } });
+    assert.deepEqual(parseChatBubbleTheme({ motion: { moveMs: -1, easing: 'bounce', appearMs: '500', appearScale: 2, appearOffsetY: 900 } }), undefined);
+    assert.deepEqual(parseChatBubbleTheme({ motion: { appearMs: 300 } }), { motion: { appearMs: 300 } });
+});

@@ -13,6 +13,12 @@
  * | `lines` | By line: `talk`, `shout`, `whisper` (every line Flash draws italic: whispers, respects, hand items...) |
  * | `lines.<line>.name` / `.text` | `{ bold, italic, color }` of the `name: ` prefix / the message (Flash: the name bold, shouts bold, whispers italic, the style's colour) |
  * | `lines.<line>.alpha` | The text's alpha (Flash: 0.6 for the italic lines, 1 else) |
+ * | `motion` | How bubbles move (`ChatBubbleMotion`); each key left out is Flash's |
+ * | `motion.moveMs` | How long a bubble takes to reach its new place (Flash: 150), 0-3000 |
+ * | `motion.easing` | `linear` (Flash: an even pace) or `easeOut` (fast, then settling, as CSS `cubic-bezier(0.19, 1, 0.22, 1)`) |
+ * | `motion.appearMs` | A new bubble's entrance: fading in, growing from `appearScale` and rising `appearOffsetY` px over this long (Flash: 0, it just appears), 0-3000 |
+ * | `motion.appearScale` | The size a new bubble grows from, 0-1 (default 1: no growing) |
+ * | `motion.appearOffsetY` | How far below its place a new bubble rises from, 0-500 px (default 0) |
  *
  * A value of the wrong type is ignored. Kept free of runtime imports, so a test can run it under Node.
  */
@@ -46,10 +52,21 @@ export interface ChatBubbleLineTheme {
 
 export type ChatBubbleLine = 'talk' | 'shout' | 'whisper';
 
+export type ChatBubbleEasing = 'linear' | 'easeOut';
+
+export interface ChatBubbleMotionTheme {
+    moveMs?: number;
+    easing?: ChatBubbleEasing;
+    appearMs?: number;
+    appearScale?: number;
+    appearOffsetY?: number;
+}
+
 /** The `chat.bubbles` value, as a theme writes it. */
 export interface ChatBubbleTheme {
     styles?: Record<string, ChatBubbleStyleTheme>;
     lines?: Partial<Record<ChatBubbleLine, ChatBubbleLineTheme>>;
+    motion?: ChatBubbleMotionTheme;
 }
 
 const LINES: readonly ChatBubbleLine[] = [ 'talk', 'shout', 'whisper' ];
@@ -162,6 +179,28 @@ const readLine = (value: unknown): ChatBubbleLineTheme | undefined => {
     return Object.keys(read).length ? read : undefined;
 };
 
+const within = (value: unknown, min: number, max: number): number | undefined => (isNumber(value) && (value >= min) && (value <= max)) ? value : undefined;
+
+const readMotion = (value: unknown): ChatBubbleMotionTheme | undefined => {
+    const motion = record(value);
+
+    if (!motion) return undefined;
+
+    const read: ChatBubbleMotionTheme = {};
+    const moveMs = within(motion.moveMs, 0, 3000);
+    const appearMs = within(motion.appearMs, 0, 3000);
+    const appearScale = within(motion.appearScale, 0, 1);
+    const appearOffsetY = within(motion.appearOffsetY, 0, 500);
+
+    if (moveMs !== undefined) read.moveMs = moveMs;
+    if ((motion.easing === 'linear') || (motion.easing === 'easeOut')) read.easing = motion.easing;
+    if (appearMs !== undefined) read.appearMs = appearMs;
+    if (appearScale !== undefined) read.appearScale = appearScale;
+    if (appearOffsetY !== undefined) read.appearOffsetY = appearOffsetY;
+
+    return Object.keys(read).length ? read : undefined;
+};
+
 /** The configuration value as a theme, keeping only what it reads; `undefined` when it sets nothing (Habbo's bubbles). */
 export const parseChatBubbleTheme = (value: unknown): ChatBubbleTheme | undefined => {
     const theme = record(value);
@@ -178,6 +217,10 @@ export const parseChatBubbleTheme = (value: unknown): ChatBubbleTheme | undefine
 
     if (styles.length) parsed.styles = Object.fromEntries(styles);
     if (readLines.length) parsed.lines = Object.fromEntries(readLines);
+
+    const motion = readMotion(theme.motion);
+
+    if (motion) parsed.motion = motion;
 
     return Object.keys(parsed).length ? parsed : undefined;
 };

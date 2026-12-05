@@ -3,12 +3,16 @@ import { RefObject } from 'react';
 
 import { ChatBubbleLayout } from './ChatBubbleContent';
 import { ChatBubbleData } from './ChatBubbleData';
+import { chatBubbleTheme } from './chatBubbleTheme';
 import { IChatFlowBubble, IChatFlowHost } from './simulation/IChatFlowBubble';
 
 /**
  * The movement half of the Flash `PooledChatBubble`, driving a React-rendered bubble's Pixi
  * container by ref. The simulation sets targets through `moveTo`/`setPosition`; each frame
  * `update` eases toward them over 150ms, re-aims the pointer at the speaker every frame, and reveals the sprite after its first 150ms so it never flashes at its unrelaxed spot. The
+ * theme's `chat.bubbles` `motion` (not Flash's) may make the move longer and eased, and give a new
+ * bubble an entrance once revealed: fading in, growing from its middle and rising into place;
+ * until it is revealed a bubble jumps straight to each target, as it is not seen. The
  * x it exposes is a "proxy": the sprite's real x adds the room's pan offset (and, in
  * line-by-line mode, clamps to the desktop margins).
  */
@@ -36,6 +40,8 @@ export class ChatBubbleMotion implements IChatFlowBubble {
     private static readonly DESKTOP_MARGIN_RIGHT = 190;
     /** `_Str_6907` */
     private static readonly MOVE_DURATION_MS = 150;
+    /** Flash reveals a bubble once its first move is done: `_Str_6907` too. */
+    private static readonly REVEAL_MS = 150;
 
     private readonly _options: ChatBubbleMotionOptions;
     private _metrics: ChatBubbleMotionMetrics | undefined;
@@ -45,8 +51,13 @@ export class ChatBubbleMotion implements IChatFlowBubble {
     private _moveTargetY: number = 0;
     private _moveOriginX: number = 0;
     private _moveOriginY: number = 0;
-    private _moveDeltaXPerMs: number = 0;
-    private _moveDeltaYPerMs: number = 0;
+    private readonly _moveMs: number;
+    private readonly _easeOut: boolean;
+    private readonly _appearMs: number;
+    private readonly _appearScale: number;
+    private readonly _appearOffsetY: number;
+    private _appearBeginMs: number = 0;
+    private _appearing: boolean = false;
     private _proxyX: number = 0;
     private _x: number = 0;
     private _y: number = 0;
@@ -57,6 +68,14 @@ export class ChatBubbleMotion implements IChatFlowBubble {
 
     constructor(options: ChatBubbleMotionOptions) {
         this._options = options;
+
+        const motion = chatBubbleTheme()?.motion;
+
+        this._moveMs = motion?.moveMs ?? ChatBubbleMotion.MOVE_DURATION_MS;
+        this._easeOut = (motion?.easing === 'easeOut');
+        this._appearMs = motion?.appearMs ?? 0;
+        this._appearScale = motion?.appearScale ?? 1;
+        this._appearOffsetY = motion?.appearOffsetY ?? 0;
     }
 
     public setMetrics(metrics: ChatBubbleMotionMetrics): void {
@@ -155,8 +174,6 @@ export class ChatBubbleMotion implements IChatFlowBubble {
             this._moveOriginY = this._y;
             this._moveTargetX = x;
             this._moveTargetY = y;
-            this._moveDeltaXPerMs = (x - this._proxyX) / ChatBubbleMotion.MOVE_DURATION_MS;
-            this._moveDeltaYPerMs = (y - this._y) / ChatBubbleMotion.MOVE_DURATION_MS;
         }
     }
 
@@ -166,6 +183,7 @@ export class ChatBubbleMotion implements IChatFlowBubble {
         this.proxyX = x;
         this.setY(y);
         this.updatePointerPosition();
+        this.applyContainer();
     }
 
     public set roomPanOffsetX(value: number) {
@@ -180,10 +198,14 @@ export class ChatBubbleMotion implements IChatFlowBubble {
 
         if ((this._proxyX !== this._moveTargetX) || (this._y !== this._moveTargetY)) {
             const elapsed = this._timeMs - this._moveBeginMs;
+            // Flash's even pace; a theme's longer move is not seen before the reveal, so it jumps.
+            const gliding = (this._moveMs === ChatBubbleMotion.MOVE_DURATION_MS) || this._visible;
 
-            if ((elapsed < ChatBubbleMotion.MOVE_DURATION_MS) && (elapsed > 0)) {
-                this.proxyX = Math.trunc(this._moveOriginX + (elapsed * this._moveDeltaXPerMs));
-                this.setY(Math.trunc(this._moveOriginY + (elapsed * this._moveDeltaYPerMs)));
+            if (gliding && (elapsed < this._moveMs) && (elapsed > 0)) {
+                const progress = this.eased(elapsed / this._moveMs);
+
+                this.proxyX = Math.trunc(this._moveOriginX + ((this._moveTargetX - this._moveOriginX) * progress));
+                this.setY(Math.trunc(this._moveOriginY + ((this._moveTargetY - this._moveOriginY) * progress)));
             } else {
                 this.proxyX = this._moveTargetX;
                 this.setY(this._moveTargetY);
@@ -192,13 +214,55 @@ export class ChatBubbleMotion implements IChatFlowBubble {
 
         this.updatePointerPosition();
 
-        if ((this._timeMs > ChatBubbleMotion.MOVE_DURATION_MS) && !this._visible) {
+        if ((this._timeMs > ChatBubbleMotion.REVEAL_MS) && !this._visible) {
             this._visible = true;
-
-            const container = this._options.container.current;
-
-            if (container) container.visible = true;
+            this._appearing = (this._appearMs > 0);
+            this._appearBeginMs = this._timeMs;
         }
+
+        if (this._appearing && ((this._timeMs - this._appearBeginMs) >= this._appearMs)) this._appearing = false;
+
+        this.applyContainer();
+    }
+
+    /** The move's progress, 0 to 1: Flash's even pace, or the theme's ease out (`1 - 2^-10t`, CSS `cubic-bezier(0.19, 1, 0.22, 1)` near enough). */
+    private eased(fraction: number): number {
+        if (!this._easeOut) return fraction;
+
+        return (fraction >= 1) ? 1 : ((1 - Math.pow(2, -10 * fraction)) / (1 - Math.pow(2, -10)));
+    }
+
+    /**
+     * The container at the bubble's place, with the theme's entrance while it runs: faded in,
+     * grown from its middle and risen into place, eased out (`1 - (1 - t)^5`, near CSS
+     * `cubic-bezier(0.22, 1, 0.36, 1)`).
+     */
+    private applyContainer(): void {
+        const container = this._options.container.current;
+
+        if (!container) return;
+
+        let x = this._x;
+        let y = this._y;
+        let scale = 1;
+        let alpha = 1;
+
+        if (this._appearing) {
+            const fraction = Math.min(1, Math.max(0, (this._timeMs - this._appearBeginMs) / this._appearMs));
+            const progress = 1 - Math.pow(1 - fraction, 5);
+            const layout = this._metrics?.layout;
+
+            scale = this._appearScale + ((1 - this._appearScale) * progress);
+            alpha = progress;
+            x += ((layout?.width ?? 0) * (1 - scale)) / 2;
+            y += (((layout?.height ?? 0) * (1 - scale)) / 2) + (this._appearOffsetY * (1 - progress));
+        }
+
+        container.x = x;
+        container.y = y;
+        container.scale.set(scale);
+        container.alpha = alpha;
+        container.visible = this._visible;
     }
 
     /** `repositionPointer` - re-aims the pointer at the speaker as they are now, clamped inside the bubble by the style's margins. */
@@ -216,14 +280,7 @@ export class ChatBubbleMotion implements IChatFlowBubble {
 
     /** Pushes the current position (and pointer aim) back onto the sprites - after a React re-render, which may have reset their props. */
     public syncContainer(): void {
-        const container = this._options.container.current;
-
-        if (container) {
-            container.x = this._x;
-            container.y = this._y;
-            container.visible = this._visible;
-        }
-
+        this.applyContainer();
         this.updatePointerPosition();
     }
 
@@ -254,17 +311,9 @@ export class ChatBubbleMotion implements IChatFlowBubble {
         }
 
         this._x = x;
-
-        const container = this._options.container.current;
-
-        if (container) container.x = x;
     }
 
     private setY(value: number): void {
         this._y = value;
-
-        const container = this._options.container.current;
-
-        if (container) container.y = value;
     }
 }
