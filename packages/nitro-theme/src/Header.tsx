@@ -1,13 +1,14 @@
 import { Container as PixiContainer } from 'pixi.js';
-import { forwardRef, ForwardRefExoticComponent, RefAttributes } from 'react';
+import { forwardRef, ForwardRefExoticComponent, RefAttributes, useMemo } from 'react';
 
 import { Box, BoxLayout } from './Box';
 import { VariantCascadeProvider } from './cascade';
 import { CloseButton } from './CloseButton';
 import { useThemeVariant } from './hooks';
+import { useThemeConfigValue } from './host';
 import { BackgroundLayer, ColorLayer } from './layer';
 import { ThemeText } from './ThemeText';
-import { expandSides, ThemeProps, ThemeVariant } from './utils';
+import { expandSides, HEADER_OVERRIDES_KEY, parseHeaderOverrides, ThemeProps, ThemeVariant } from './utils';
 
 export type HeaderVariant = ThemeVariant & {
     needsBgChip?: boolean;
@@ -129,7 +130,7 @@ export const Header: ForwardRefExoticComponent<HeaderProps & RefAttributes<PixiC
         onPointerUpOutside,
         onPointerTap,
     }, ref) => {
-        const { resolvedVariant, ownCascade, config, handlers, resolvedLayer, resolvedOverlay, resolvedTint, resolvedTextStyle, resolvedTextColor } = useThemeVariant<HeaderVariant>({
+        const { resolvedVariant, ownCascade, config: variantConfig, handlers, resolvedLayer, resolvedOverlay, resolvedTint, resolvedTextStyle, resolvedTextColor } = useThemeVariant<HeaderVariant>({
             cascadeKey: 'header',
             variant,
             defaultVariant,
@@ -145,6 +146,11 @@ export const Header: ForwardRefExoticComponent<HeaderProps & RefAttributes<PixiC
             onPointerUpOutside,
             onPointerTap,
         });
+        // Not Flash's: a theme's placing of this style's title and buttons (`header.overrides`), over the window layout's.
+        const overridesValue = useThemeConfigValue<unknown>(HEADER_OVERRIDES_KEY);
+        const overrides = useMemo(() => parseHeaderOverrides(overridesValue), [ overridesValue ]);
+        const override = overrides[String(resolvedVariant)];
+        const config: HeaderVariant = override ? { ...variantConfig, ...override } : variantConfig;
 
         const title = caption && (
             <ThemeText

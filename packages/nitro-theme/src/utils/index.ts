@@ -14,6 +14,7 @@ export * from './FillLayout';
 export * from './flashBitmap';
 export * from './flashBlendMode';
 export * from './frameOverrides';
+export * from './headerOverrides';
 export * from './frameStorage';
 export * from './getGlobalRect';
 export * from './GetPixelRatio';
