@@ -241,7 +241,51 @@ const parseLine = (text: string, commands: readonly ITurboCommand[], controllerL
     return { tokens, endsWithSpace, command };
 };
 
+/**
+ * The commands whose name (or alias) holds what is typed of it, those starting with it first: every
+ * one there is, the list scrolling - with nothing typed after the colon, every command this player
+ * may use, by name.
+ */
+const nameCompletion = (text: string, activeToken: { start: number; end: number }, cursorIndex: number, commands: readonly ITurboCommand[], controllerLevel: number): IChatCommandCompletion => {
+    const typed = text.slice(activeToken.start, cursorIndex);
+    const usable = commands.filter(x => usableHere(x, controllerLevel));
+    const named = usable.flatMap(command => [ command.name, ...command.aliases ].map(name => ({ command, name })));
+    const ordered = typed.length ? named : [ ...named ].sort((a, b) => a.name.localeCompare(b.name));
+    const exactName = named.some(x => x.name.toLowerCase() === typed.toLowerCase());
+    const seen = new Set<ITurboCommand>();
+    const suggestions: IChatCommandSuggestion[] = [];
+
+    for (const { command, name } of rankByMatch(ordered, x => x.name, typed)) {
+        if (seen.has(command)) continue;
+
+        seen.add(command);
+
+        const label = (name === command.name) ? command.usage : `:${name}${command.usage.slice(command.name.length + 1)}`;
+        const at = matchAt(name, typed) + 1;
+
+        const suffix = text.slice(activeToken.end);
+        const appendSpace = !suffix && !!(command.parameters.length || command.syntax?.length);
+        suggestions.push({
+            label,
+            // A name typed from its start takes the colon with it, as the line reads.
+            boldStart: (at === 1) ? 0 : at,
+            boldEnd: at + typed.length,
+            detail: command.description,
+            replacement: `${text.slice(0, activeToken.start)}${name}${suffix || (appendSpace ? ' ' : '')}`,
+            replacementCursor: activeToken.start + name.length + (appendSpace || /^\s/.test(suffix) ? 1 : 0),
+        });
+    }
+
+    // A name typed out in full, with nothing else it may stand for, has nothing left to offer.
+    if ((suggestions.length === 1) && (cursorIndex === activeToken.end) && exactName) return NO_CHAT_COMMAND_COMPLETION;
+
+    return { suggestions, request: null };
+};
+
 export const completeChatCommand = ({ text, commands, controllerLevel, roomUserNames, serverValues, cursor = text.length }: IChatCommandCompletionInput): IChatCommandCompletion => {
+    // Not Flash's: a colon alone lists every command there is.
+    if ((text === ':') && (cursor >= 1)) return nameCompletion(text, { start: 1, end: 1 }, 1, commands, controllerLevel);
+
     const line = parseLine(text, commands, controllerLevel);
 
     if (!line) return NO_CHAT_COMMAND_COMPLETION;
@@ -254,42 +298,7 @@ export const completeChatCommand = ({ text, commands, controllerLevel, roomUserN
     const activeIndex = activeToken ? line.tokens.indexOf(activeToken) : -1;
     if (line.tokens.some(token => !token.valid || (!token.closed && token !== activeToken))) return NO_CHAT_COMMAND_COMPLETION;
 
-    if (activeIndex === 0 && activeToken) {
-        const typed = text.slice(activeToken.start, cursorIndex);
-        const usable = commands.filter(x => usableHere(x, controllerLevel));
-        const named = usable.flatMap(command => [ command.name, ...command.aliases ].map(name => ({ command, name })));
-        const exactName = named.some(x => x.name.toLowerCase() === typed.toLowerCase());
-        const seen = new Set<ITurboCommand>();
-        const suggestions: IChatCommandSuggestion[] = [];
-
-        for (const { command, name } of rankByMatch(named, x => x.name, typed)) {
-            if (seen.has(command)) continue;
-
-            seen.add(command);
-
-            const label = (name === command.name) ? command.usage : `:${name}${command.usage.slice(command.name.length + 1)}`;
-            const at = matchAt(name, typed) + 1;
-
-            const suffix = text.slice(activeToken.end);
-            const appendSpace = !suffix && !!(command.parameters.length || command.syntax?.length);
-            suggestions.push({
-                label,
-                // A name typed from its start takes the colon with it, as the line reads.
-                boldStart: (at === 1) ? 0 : at,
-                boldEnd: at + typed.length,
-                detail: command.description,
-                replacement: `${text.slice(0, activeToken.start)}${name}${suffix || (appendSpace ? ' ' : '')}`,
-                replacementCursor: activeToken.start + name.length + (appendSpace || /^\s/.test(suffix) ? 1 : 0),
-            });
-
-            if (suggestions.length >= MAX_CHAT_COMMAND_SUGGESTIONS) break;
-        }
-
-        // A name typed out in full, with nothing else it may stand for, has nothing left to offer.
-        if ((suggestions.length === 1) && (cursorIndex === activeToken.end) && exactName) return NO_CHAT_COMMAND_COMPLETION;
-
-        return { suggestions, request: null };
-    }
+    if (activeIndex === 0 && activeToken) return nameCompletion(text, activeToken, cursorIndex, commands, controllerLevel);
 
     const command = line.command;
 
