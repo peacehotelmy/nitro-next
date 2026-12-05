@@ -8,7 +8,7 @@ import { IChatLink } from '@nitrodevco/nitro-packets';
 import { applyChatColourToChat, applyChatMarkupToElements, escapeChatMarkup, escapeChatTableTabMarker, hasChatTableTabMarkup } from '@nitrodevco/nitro-theme/chat';
 import { Texture } from 'pixi.js';
 
-import { toCssHexColor } from '#base/utils';
+import { shortcodesToEmoji, toCssHexColor } from '#base/utils';
 
 import { ChatBubbleData } from './ChatBubbleData';
 import { chatBubbleTheme, themedChatBubbleLine } from './chatBubbleTheme';
@@ -91,6 +91,9 @@ export const buildChatBubbleMarkup = (text: string, userName: string, chatType: 
         // Flash's second pattern is `&#x[0-9]+;` - hex digits past 9 survive it.
         text = text.replace(/&#[0-9]+;/g, '').replace(/&#x[0-9]+;/g, '');
     }
+
+    // Not Flash's: `:bed:` drawn as its emoji, as the hotel's CSS client did.
+    text = shortcodesToEmoji(text);
 
     const tableTabs = style.isNotification && hasChatTableTabMarkup(text);
 

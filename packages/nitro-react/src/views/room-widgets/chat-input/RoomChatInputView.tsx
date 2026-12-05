@@ -664,6 +664,8 @@ export const RoomChatInputView = () => {
                     onSelect={(index) => {
                         takeSuggestion(index);
                         setFocused(true);
+                        // The press outside the field ends its focus too, perhaps after this: take it back once it has.
+                        setTimeout(() => setFocused(true), 0);
                     }}
                     onClose={() => setSuggestionsDismissedFor(value)}
                 />

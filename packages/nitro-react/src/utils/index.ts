@@ -21,6 +21,7 @@ export * from './configReader';
 export * from './cssHexColor';
 export * from './currencyIconStyle';
 export * from './destroyOwnedTexture';
+export * from './emoji/emojiShortcodes';
 export * from './FixedSizeStack';
 export * from './flatCategoryName';
 export * from './floorPlanModel';

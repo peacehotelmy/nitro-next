@@ -1,4 +1,4 @@
-import { Container as PixiContainer, FederatedWheelEvent } from 'pixi.js';
+import { Container as PixiContainer, FederatedPointerEvent, FederatedWheelEvent } from 'pixi.js';
 import { useEffect, useRef, useState } from 'react';
 
 import { escapeMarkup, FloatingPopup, Region, Shape, ThemeText } from '#base/theme';
@@ -155,7 +155,14 @@ export const ChatCommandSuggestionsView = ({ x, bottom, width, suggestions, high
                             key={`${index}:${suggestion.label}`}
                             name="suggestion_list_item"
                             onPointerOver={selectable ? () => onHover(index) : undefined}
-                            onPointerTap={selectable ? () => onSelect(index) : undefined}
+                            // Taken on the press, as the CSS client's `onMouseDown` did: by the release the chat
+                            // field has lost the keyboard and the list is gone.
+                            onPointerDown={selectable
+                                ? (event: FederatedPointerEvent) => {
+                                        event.stopPropagation();
+                                        onSelect(index);
+                                    }
+                                : undefined}
                             cursor={selectable ? 'pointer' : undefined}
                             layout={{ position: 'absolute', left: PADDING, top: PADDING + (row * ROW_HEIGHT), width: rowWidth, height: ROW_HEIGHT }}
                         >

@@ -7,7 +7,7 @@ import { useWebSocketContext } from '#base/context/communication';
 import { useOwnControllerLevel, useRoomStore } from '#base/context/room';
 import { useTranslation } from '#base/context/system';
 import { ClientGates, useClientGate, useUserStore } from '#base/context/user';
-import { completeChatCommand, findInvalidArguments, IChatCommandCompletion, mergeChatCommands, NO_CHAT_COMMAND_COMPLETION } from '#base/utils';
+import { completeChatCommand, completeEmojiShortcode, findInvalidArguments, IChatCommandCompletion, mergeChatCommands, NO_CHAT_COMMAND_COMPLETION } from '#base/utils';
 
 import { chatInputClientCommands } from './chatInputClientCommands';
 
@@ -72,9 +72,16 @@ export const useChatInputCompletion = ({ value, valueRef, cursor, focused, onTak
         ejectPets: t('widgets.chatinput.command.ejectpets', 'Send the pets in the room home'),
     }, mayUseWired), mergeChatCommands(moduleChatCommands.map(entry => clientModuleChatCommandEntry(entry.moduleKey, entry.command)), chatCommands ?? [])), [ t, mayUseWired, chatCommands, moduleChatCommands ]);
 
-    const completion = useMemo<IChatCommandCompletion>(() => (focused
-        ? completeChatCommand({ text: value, cursor, commands, controllerLevel, roomUserNames, serverValues: chatCommandSuggestions })
-        : NO_CHAT_COMMAND_COMPLETION), [ commands, focused, value, cursor, controllerLevel, roomUserNames, chatCommandSuggestions ]);
+    const completion = useMemo<IChatCommandCompletion>(() => {
+        if (!focused) return NO_CHAT_COMMAND_COMPLETION;
+
+        const commandCompletion = completeChatCommand({ text: value, cursor, commands, controllerLevel, roomUserNames, serverValues: chatCommandSuggestions });
+
+        // Not Flash's: a `:shortcode` being typed offers its emoji, where no command answers it.
+        if (commandCompletion.suggestions.length || commandCompletion.request) return commandCompletion;
+
+        return completeEmojiShortcode(value, cursor) ?? commandCompletion;
+    }, [ commands, focused, value, cursor, controllerLevel, roomUserNames, chatCommandSuggestions ]);
     // What the server would refuse, drawn in red as it is typed (`TextField.setTextFormat`).
     const invalidArguments = useMemo(() => findInvalidArguments({ text: value, commands, controllerLevel, roomUserNames })
         .map(x => ({ ...x, color: INVALID_ARGUMENT_COLOR })), [ value, commands, controllerLevel, roomUserNames ]);
