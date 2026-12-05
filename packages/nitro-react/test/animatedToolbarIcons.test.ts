@@ -12,7 +12,7 @@ void test('toolbar.icons.animated: read by region, defaults filled, bad entries 
     const icons = parseAnimatedToolbarIcons(JSON.stringify({ CATALOGUE: shop, NAVIGATOR: rooms, HOME: { url: 'javascript:x', width: 1, height: 1, to: 2, durationMs: 1 }, INVENTORY: { ...shop, to: 0 } }));
 
     assert.deepEqual(Object.keys(icons), [ 'CATALOGUE', 'NAVIGATOR' ]);
-    assert.deepEqual(icons.CATALOGUE, { ...shop, loop: false, rest: 0 });
+    assert.deepEqual(icons.CATALOGUE, { ...shop, loop: false, rest: 0, hoverBrightness: 1, hoverGlow: undefined, hoverGlowAlpha: 0.7, shine: false });
     assert.deepEqual(parseAnimatedToolbarIcons('nope'), {});
 });
 
