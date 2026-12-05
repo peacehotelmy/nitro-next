@@ -1,7 +1,7 @@
 import { useRoom } from '#base/context/room';
 
 import { ChatFlowProvider } from './ChatFlowProvider';
-import { ChatHistoryTray } from './ChatHistoryTray';
+import { ChatHistoryWindowView } from './ChatHistoryWindowView';
 import { RoomChatBubbles } from './RoomChatBubbles';
 
 /**
@@ -20,7 +20,7 @@ export const RoomChatWidget = () => {
     return (
         <ChatFlowProvider>
             <RoomChatBubbles />
-            <ChatHistoryTray />
+            <ChatHistoryWindowView />
         </ChatFlowProvider>
     );
 };
