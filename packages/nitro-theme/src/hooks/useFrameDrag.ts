@@ -242,5 +242,5 @@ export const useFrameDrag = (id: string | undefined, { defaultPosition, remember
         };
     }, [ frameNode, stackId, bringWindowToFront ]);
 
-    return { frameRef, attachFrame, offset, zIndex, revealed, onHeaderPointerDown: handleHeaderPointerDown, startDrag };
+    return { frameRef, frameNode, attachFrame, offset, zIndex, revealed, onHeaderPointerDown: handleHeaderPointerDown, startDrag };
 };

@@ -12,10 +12,10 @@
  */
 import { ISimpleRoomObjectData, RoomObjectUserType } from '@nitrodevco/nitro-api';
 import { Container as PixiContainer } from 'pixi.js';
-import { ReactNode, useCallback, useEffect, useLayoutEffect, useRef } from 'react';
+import { ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { useRoomObjectBubblePlacement } from '#base/hooks';
-import { Box } from '#base/theme';
+import { Box, OpenAnimationContext, useOpenAnimation } from '#base/theme';
 
 const LOCATION_STACK_SIZE: number = 25;
 const FADE_DELAY = 5000;
@@ -53,6 +53,12 @@ export const RoomObjectMenuBubble = (props: RoomObjectMenuBubbleProps) => {
         targetRef?.(node);
     }, [ targetRef ]);
 
+    // Not Flash's: the theme's pop-in (`windows.animation`), on a box inside the one the placement moves and fades.
+    const [ popNode, setPopNode ] = useState<PixiContainer | null>(null);
+    const [ placedOnce, setPlacedOnce ] = useState(false);
+
+    useOpenAnimation(popNode, placedOnce, { restartKey: `${category}:${objectId}` });
+
     const updateFade = (time: number) => {
         if (!isFading.current || !bubbleRef?.current) return;
 
@@ -86,6 +92,7 @@ export const RoomObjectMenuBubble = (props: RoomObjectMenuBubbleProps) => {
             updateFade(time);
 
             if (placed && !isFading.current && bubbleRef.current) bubbleRef.current.alpha = 1;
+            if (placed && !placedOnce) setPlacedOnce(true);
         },
     });
 
@@ -109,7 +116,15 @@ export const RoomObjectMenuBubble = (props: RoomObjectMenuBubbleProps) => {
             ref={attachBubble}
             layout={{ position: 'absolute', top: 0, left: 0 }}
         >
-            {children}
+            <Box
+                ref={setPopNode}
+                pointerTransparent
+                layout={{}}
+            >
+                <OpenAnimationContext.Provider value={true}>
+                    {children}
+                </OpenAnimationContext.Provider>
+            </Box>
         </Box>
     );
 };

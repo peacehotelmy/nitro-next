@@ -19,7 +19,7 @@ import { Container } from 'pixi.js';
 import { ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { Box, BoxLayout } from './Box';
-import { useLatest, useRevealWhenSettled } from './hooks';
+import { OpenAnimationContext, useLatest, useOpenAnimation, useRevealWhenSettled } from './hooks';
 import { ClientPointToStage, isModalDialogContainer, WindowPlacedContext } from './utils';
 
 /** Above every frame (their z-indices count up from 100), below the tooltip layer (100000). */
@@ -61,6 +61,9 @@ export const FloatingPopup = ({ x, y, onOutsideClick, layout, children }: Floati
     }, []);
     // Kept unrendered until its lists and scrollbars have been laid out, rather than drawn half built for a frame or two.
     const revealed = useRevealWhenSettled(popupNode);
+
+    // Not Flash's: the theme's pop-in (`windows.animation`) once it shows.
+    useOpenAnimation(popupNode, revealed, { base: () => ({ x, y }) });
     const onOutsideClickRef = useLatest(onOutsideClick);
 
     useLayoutEffect(() => {
@@ -109,7 +112,9 @@ export const FloatingPopup = ({ x, y, onOutsideClick, layout, children }: Floati
             {/* The popup places itself, so a `Frame` in here is part of it and stays where it is
               * rendered rather than moving itself onto the window layer. */}
             <WindowPlacedContext.Provider value={true}>
-                {children}
+                <OpenAnimationContext.Provider value={true}>
+                    {children}
+                </OpenAnimationContext.Provider>
             </WindowPlacedContext.Provider>
         </Box>
     );

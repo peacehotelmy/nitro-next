@@ -7,7 +7,7 @@ import { ContentArea } from './ContentArea';
 import { DragTargetContext, DragTargetController } from './drag/DragTargetContext';
 import { reachedUnclaimed } from './drag/useDragTrigger';
 import { Header } from './Header';
-import { ChildBounds, useChildBounds, useFrameDrag, useFrameResize, useThemeVariant } from './hooks';
+import { ChildBounds, OpenAnimationContext, useChildBounds, useFrameDrag, useFrameResize, useOpenAnimation, useThemeVariant } from './hooks';
 import { BackgroundLayer, ShadowLayer } from './layer';
 import { Scaler, ScalerDirection } from './Scaler';
 import { DropShadowConfig, expandSides, FrameOverride, getWindowLayer, isFramelessVariant, subscribeWindowLayer, ThemeProps, ThemeVariant, useFrameOverride, WindowPlacedContext } from './utils';
@@ -235,7 +235,9 @@ export const Frame = ({
     const override = useFrameOverride(id, name, patchOverride);
     // Its first position as well: where the player left it still wins (`useFrameDrag`'s stored offset).
     const position = themePosition ? override?.position : undefined;
-    const { frameRef, attachFrame, offset, zIndex, revealed, onHeaderPointerDown, startDrag } = useFrameDrag(id, { defaultPosition: position ?? defaultPosition, remember: rememberPosition, centered: position ? false : centered, onPositionChange });
+    const { frameRef, frameNode, attachFrame, offset, zIndex, revealed, onHeaderPointerDown, startDrag } = useFrameDrag(id, { defaultPosition: position ?? defaultPosition, remember: rememberPosition, centered: position ? false : centered, onPositionChange });
+    // Not Flash's: the theme's pop-in (`windows.animation`) once it shows, at its offset as it is dragged.
+    useOpenAnimation(frameNode, revealed, { base: () => ({ x: offset.dx, y: offset.dy }) });
     /*
      * The window a frame that is no drag target itself is dragged with: `WindowController.update`
      * walks up from a `mouse_dragging_trigger` (a frame skin's header) to the first ancestor with the
@@ -333,117 +335,119 @@ export const Frame = ({
     }, [ placed, windowLayer, frameRef ]);
 
     const frame = (
-        <WindowPlacedContext.Provider value={true}>
-            <Box
-                ref={attachFrame}
-                x={offset.dx}
-                y={offset.dy}
-                zIndex={zIndex}
-                renderable={revealed}
-                /*
+        <OpenAnimationContext.Provider value={true}>
+            <WindowPlacedContext.Provider value={true}>
+                <Box
+                    ref={attachFrame}
+                    x={offset.dx}
+                    y={offset.dy}
+                    zIndex={zIndex}
+                    renderable={revealed}
+                    /*
                  * Pixi prunes the children of a box whose hit area misses the pointer: a frame that holds
                  * what lies past its own rectangle (a frameless one's content, its panes) has none, and is
                  * hit through what it holds - a framed one through the filler below.
                  */
-                pointerTransparent={frameless || !!panes}
-                {...handlers}
-                layout={{
+                    pointerTransparent={frameless || !!panes}
+                    {...handlers}
+                    layout={{
                     // A window sits on its desktop at its own rectangle, never in a sibling's flow -
                     // in flow, every window that opens beside it would push it along.
-                    position: 'absolute',
-                    flexDirection: 'column',
-                    minWidth,
-                    minHeight,
-                    width: minWidth,
-                    height: minHeight,
-                    ...expandSides(config.layout),
-                    ...expandSides(layout),
-                    ...sizeLayout,
-                    ...(size && { width: size.width, height: size.height }),
-                }}
-            >
-                { panes && !frameless && <Box layout={{ position: 'absolute', left: 0, top: 0, width: '100%', height: '100%' }} /> }
-                { panes && (
-                    <Box
-                        pointerTransparent
-                        zIndex={panesInFront ? 30 : undefined}
-                        layout={{ position: 'absolute', left: 0, top: 0, width: 0, height: 0 }}
-                    >
-                        <DragTargetContext.Provider value={heldTarget}>
-                            {panes}
-                        </DragTargetContext.Provider>
-                    </Box>
-                ) }
-                { !frameless && resolvedShadow && (
-                    <ShadowLayer
-                        {...resolvedShadow}
-                        layer={resolvedLayer}
-                        plain={resolvedPlain}
-                    />
-                ) }
-                { !frameless && resolvedLayer && (
-                    <BackgroundLayer
-                        layer={resolvedLayer}
-                        tintColor={resolvedTint}
-                        tintMode={resolvedTintMode}
-                    />
-                ) }
-                {/* The skin's `colorize="false"` pieces, over the tinted art and under the shine. */}
-                { !frameless && resolvedPlain && <BackgroundLayer layer={resolvedPlain} /> }
-                { !frameless && resolvedOverlay && <BackgroundLayer layer={resolvedOverlay} /> }
-                { backdrop }
-                { frameless
-                    ? (
+                        position: 'absolute',
+                        flexDirection: 'column',
+                        minWidth,
+                        minHeight,
+                        width: minWidth,
+                        height: minHeight,
+                        ...expandSides(config.layout),
+                        ...expandSides(layout),
+                        ...sizeLayout,
+                        ...(size && { width: size.width, height: size.height }),
+                    }}
+                >
+                    { panes && !frameless && <Box layout={{ position: 'absolute', left: 0, top: 0, width: '100%', height: '100%' }} /> }
+                    { panes && (
+                        <Box
+                            pointerTransparent
+                            zIndex={panesInFront ? 30 : undefined}
+                            layout={{ position: 'absolute', left: 0, top: 0, width: 0, height: 0 }}
+                        >
+                            <DragTargetContext.Provider value={heldTarget}>
+                                {panes}
+                            </DragTargetContext.Provider>
+                        </Box>
+                    ) }
+                    { !frameless && resolvedShadow && (
+                        <ShadowLayer
+                            {...resolvedShadow}
+                            layer={resolvedLayer}
+                            plain={resolvedPlain}
+                        />
+                    ) }
+                    { !frameless && resolvedLayer && (
+                        <BackgroundLayer
+                            layer={resolvedLayer}
+                            tintColor={resolvedTint}
+                            tintMode={resolvedTintMode}
+                        />
+                    ) }
+                    {/* The skin's `colorize="false"` pieces, over the tinted art and under the shine. */}
+                    { !frameless && resolvedPlain && <BackgroundLayer layer={resolvedPlain} /> }
+                    { !frameless && resolvedOverlay && <BackgroundLayer layer={resolvedOverlay} /> }
+                    { backdrop }
+                    { frameless
+                        ? (
                             // No header, no scaler, and no crop: what it holds is the window.
-                            <Box
-                                ref={setContentNode}
-                                pointerTransparent
-                                zIndex={20}
-                                layout={margins ? { ...contentLayout, ...marginsLayout(margins, fitWidth, fitHeight, contentBounds) } : { flex: 1, flexDirection: 'column', ...contentLayout }}
-                            >
-                                <DragTargetContext.Provider value={heldTarget}>
-                                    {children}
-                                </DragTargetContext.Provider>
-                            </Box>
-                        )
-                    : (
-                            <VariantCascadeProvider map={ownCascade}>
-                                <Header
-                                    caption={caption}
-                                    tintColor={resolvedTint}
-                                    tintMode={resolvedTintMode}
-                                    // A colour the window's code gives its frame's text is its title's too.
-                                    textColor={textColor}
-                                    onClose={onClose}
-                                    closeButtonVisible={closeButtonVisible}
-                                    closeVariant={closeButtonVariant}
-                                    onMenu={onMenu}
-                                    helpPage={helpPage}
-                                    onHelp={onHelp}
-                                    onPointerDown={headerPointerDown}
-                                />
-                                <ContentArea
+                                <Box
                                     ref={setContentNode}
-                                    // Its children are cropped by the frame, not by this box: the margins are
-                                    // how far past its own edges they may reach on each side. See `ContentArea`.
-                                    clipOutset={margins}
-                                    layout={margins ? { ...contentLayout, ...marginsLayout(margins, fitWidth, fitHeight, contentBounds) } : contentLayout}
+                                    pointerTransparent
+                                    zIndex={20}
+                                    layout={margins ? { ...contentLayout, ...marginsLayout(margins, fitWidth, fitHeight, contentBounds) } : { flex: 1, flexDirection: 'column', ...contentLayout }}
                                 >
                                     <DragTargetContext.Provider value={heldTarget}>
                                         {children}
                                     </DragTargetContext.Provider>
-                                </ContentArea>
-                                <Scaler
+                                </Box>
+                            )
+                        : (
+                                <VariantCascadeProvider map={ownCascade}>
+                                    <Header
+                                        caption={caption}
+                                        tintColor={resolvedTint}
+                                        tintMode={resolvedTintMode}
+                                        // A colour the window's code gives its frame's text is its title's too.
+                                        textColor={textColor}
+                                        onClose={onClose}
+                                        closeButtonVisible={closeButtonVisible}
+                                        closeVariant={closeButtonVariant}
+                                        onMenu={onMenu}
+                                        helpPage={helpPage}
+                                        onHelp={onHelp}
+                                        onPointerDown={headerPointerDown}
+                                    />
+                                    <ContentArea
+                                        ref={setContentNode}
+                                        // Its children are cropped by the frame, not by this box: the margins are
+                                        // how far past its own edges they may reach on each side. See `ContentArea`.
+                                        clipOutset={margins}
+                                        layout={margins ? { ...contentLayout, ...marginsLayout(margins, fitWidth, fitHeight, contentBounds) } : contentLayout}
+                                    >
+                                        <DragTargetContext.Provider value={heldTarget}>
+                                            {children}
+                                        </DragTargetContext.Provider>
+                                    </ContentArea>
+                                    <Scaler
                                     // `_FRAME_SCALER` is tagged `_COLORIZE` in every frame's window layout, so
                                     // the corner takes the window's own colour as the header does.
-                                    tintColor={resolvedTint}
-                                    direction={resizeDirection}
-                                    onPointerDown={onScalerPointerDown}
-                                />
-                            </VariantCascadeProvider>
-                        ) }
-            </Box>
-        </WindowPlacedContext.Provider>
+                                        tintColor={resolvedTint}
+                                        direction={resizeDirection}
+                                        onPointerDown={onScalerPointerDown}
+                                    />
+                                </VariantCascadeProvider>
+                            ) }
+                </Box>
+            </WindowPlacedContext.Provider>
+        </OpenAnimationContext.Provider>
     );
 
     if (placed) return frame;
