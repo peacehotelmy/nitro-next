@@ -2,5 +2,6 @@
 export * from './ChatBubble';
 export * from './ChatFlowProvider';
 export * from './ChatHistoryTray';
+export * from './ChatHistoryWindowView';
 export * from './RoomChatBubbles';
 export * from './RoomChatWidget';

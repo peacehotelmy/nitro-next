@@ -55,6 +55,7 @@ import { NoobLobbyOfferView } from './views/onboarding/NoobLobbyOfferView';
 import { NuxGiftSelectionView } from './views/onboarding/NuxGiftSelectionView';
 import { ActivityPointsView } from './views/purse/ActivityPointsView';
 import { PurseTemplateView } from './views/purse/PurseTemplateView';
+import { usePurseExtraWidth } from './views/purse/usePurseExtraWidth';
 import { RewardTrackPremiumConfirmationView } from './views/reward-track/RewardTrackPremiumConfirmationView';
 import { RewardTrackView } from './views/reward-track/RewardTrackView';
 import { CameraPhotoLabView } from './views/room-widgets/camera/CameraPhotoLabView';
@@ -81,6 +82,7 @@ import { VipQuestsPromoView } from './views/toolbar/VipQuestsPromoView';
 export const MainView = () => {
     const { setReady, send } = useWebSocketContext();
     const maxFPS = useConfigValue<number>('fps.limit') ?? 60;
+    const purseExtraWidth = usePurseExtraWidth();
     const { isWindowVisible: isMessengerVisible } = useWindowVisibility('messenger');
 
     // Every connection-lifetime packet handler, attached before the effect below lets the queued packets through.
@@ -126,8 +128,8 @@ export const MainView = () => {
                         top: 0,
                         right: 0,
                         marginRight: 3,
-                        width: 230,
-                        paddingLeft: 38,
+                        width: 230 + purseExtraWidth,
+                        paddingLeft: 38 + purseExtraWidth,
                         flex: 1,
                         flexDirection: 'column',
                         alignItems: 'flex-start',
