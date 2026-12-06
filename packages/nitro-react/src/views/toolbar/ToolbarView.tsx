@@ -60,7 +60,7 @@ import { ToolbarTransitionIcon, useConfigBoolean, useConfigValue, useIsLandingVi
 import { PerkCodes, useOwnPerkAllowed, useOwnUserFigure, useOwnUserGender, useOwnUserId, useUserStore } from '#base/context/user';
 import { useWiredShowToolbarMenuButton } from '#base/context/wired';
 import { easeOutCubic, useHintTarget, useRoomObjectSelect, useTween, useViewportSize } from '#base/hooks';
-import { Box, findTemplateChild, Region, Template, TemplateBindings, TemplateElement, TemplateWindow, TemplateWindows, ThemeImage, useLayoutEvent, useTemplate } from '#base/theme';
+import { Box, findTemplateChild, parseThemeStyles, Region, Template, TemplateBindings, TemplateElement, TemplateWindow, TemplateWindows, THEME_STYLES_KEY, ThemeImage, themeSwitchOf, useLayoutEvent, useTemplate } from '#base/theme';
 import { configReader } from '#base/utils';
 import { FriendBarView } from '#base/views/friend-bar/FriendBarView';
 import { UnseenItemCounterView } from '#base/views/shared/UnseenItemCounterView';
@@ -224,8 +224,10 @@ export const ToolbarView = () => {
     const showWiredMenuButton = useWiredShowToolbarMenuButton();
     const cameraLaunchPosition = useConfigValue<string>('camera.launch.ui.position');
     // Not Flash's: a theme's icons that play a strip while hovered (`toolbar.icons.animated`).
+    // Drawn only for a theme that says so (`toolbar.animatedIcons`): another theme keeps Habbo's icons.
     const animatedIconsValue = useConfigValue<unknown>(ANIMATED_TOOLBAR_ICONS_KEY);
-    const animatedIcons = useMemo(() => parseAnimatedToolbarIcons(animatedIconsValue), [ animatedIconsValue ]);
+    const animatedIconsOn = themeSwitchOf(parseThemeStyles(useConfigValue<unknown>(THEME_STYLES_KEY)), 'toolbar.animatedIcons');
+    const animatedIcons = useMemo(() => (animatedIconsOn ? parseAnimatedToolbarIcons(animatedIconsValue) : {}), [ animatedIconsOn, animatedIconsValue ]);
     const [ hoveredIcon, setHoveredIcon ] = useState<string | undefined>(undefined);
     const cameraAllowed = useOwnPerkAllowed(PerkCodes.Camera);
     // `RoomUI.defineToolbarState`: a new user in a new user lobby gets its `VISIBLE_NOOB` icons.

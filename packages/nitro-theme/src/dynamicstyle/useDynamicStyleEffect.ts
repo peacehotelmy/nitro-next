@@ -2,12 +2,24 @@ import { useContext, useMemo } from 'react';
 
 import { InteractionState } from '../hooks/useInteractionState';
 import { useThemeConfigValue } from '../host';
-import { DYNAMIC_STYLE_OVERRIDES_KEY, DYNAMIC_STYLES, DynamicStyleEffect, dynamicStyleEffect, DynamicStyleName, DynamicStyleRole, parseDynamicStyleOverrides, resolveDynamicStyleRule } from '../utils/dynamicStyles';
+import { DYNAMIC_STYLE_OVERRIDES_KEY, DYNAMIC_STYLES, DynamicStyleEffect, dynamicStyleEffect, DynamicStyleName, DynamicStyleOverrides, DynamicStyleRole, parseDynamicStyleOverrides, resolveDynamicStyleRule } from '../utils/dynamicStyles';
+import { layerDynamicStyleOverrides, parseThemeStyles, THEME_STYLES_KEY, ThemeHover, themeHoverOf, themeHoverOverrides } from '../utils/themeLook';
 import { DynamicStyleContext } from './DynamicStyleContext';
+
+/** The theme's hover settings (`themeLook.ts`), or undefined when its chain gives none. */
+export const useThemeHover = (): ThemeHover | undefined => themeHoverOf(parseThemeStyles(useThemeConfigValue<unknown>(THEME_STYLES_KEY)));
+
+/** The theme's hover as overrides, the hotel's `dynamic.styles.overrides` over them. */
+const useDynamicStyleOverrides = (): DynamicStyleOverrides => {
+    const hover = useThemeHover();
+    const hotel = parseDynamicStyleOverrides(useThemeConfigValue<unknown>(DYNAMIC_STYLE_OVERRIDES_KEY));
+
+    return useMemo(() => layerDynamicStyleOverrides(themeHoverOverrides(hover), hotel), [ hover, hotel ]);
+};
 
 /** The host's own rule for its current state - `undefined` when the component names no style. */
 export const useHostDynamicStyleEffect = (name: DynamicStyleName | undefined, state: InteractionState): DynamicStyleEffect | undefined => {
-    const overrides = parseDynamicStyleOverrides(useThemeConfigValue<unknown>(DYNAMIC_STYLE_OVERRIDES_KEY));
+    const overrides = useDynamicStyleOverrides();
 
     return useMemo(() => (name ? dynamicStyleEffect(resolveDynamicStyleRule(name, undefined, state, overrides)) : undefined), [ name, state, overrides ]);
 };
@@ -21,7 +33,7 @@ export const useDynamicStyleEffect = (role: DynamicStyleRole | undefined): Dynam
     const host = useContext(DynamicStyleContext);
     const name = host?.name;
     const state = host?.state ?? 'default';
-    const overrides = parseDynamicStyleOverrides(useThemeConfigValue<unknown>(DYNAMIC_STYLE_OVERRIDES_KEY));
+    const overrides = useDynamicStyleOverrides();
 
     return useMemo(() => ((name && role && DYNAMIC_STYLES[name].children[role]) ? dynamicStyleEffect(resolveDynamicStyleRule(name, role, state, overrides)) : undefined), [ name, role, state, overrides ]);
 };

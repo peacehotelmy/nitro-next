@@ -8,7 +8,7 @@ import { ColorMatrixFilter, Filter, Graphics, Rectangle, Sprite, Texture } from 
 import { DropShadowFilter } from 'pixi-filters';
 import { useEffect, useMemo, useState } from 'react';
 
-import { BoxLayout, ThemeImage, useTextureFromUrl } from '#base/theme';
+import { BoxLayout, ThemeHover, ThemeImage, useTextureFromUrl, useThemeHover } from '#base/theme';
 
 import { AnimatedToolbarIcon, animatedToolbarIconFrame } from './animatedToolbarIcons';
 
@@ -21,18 +21,26 @@ const SHINE_ALPHA = 0.45;
 const SHINE_LEAN = Math.tan((25 * Math.PI) / 180);
 const SHINE_STEPS = 8;
 
-/** The hover's filters: the colours brightened, then the glow under them. */
-const hoverFiltersOf = (icon: AnimatedToolbarIcon) => {
+/**
+ * The hover's filters: the colours brightened, then the glow under them - the theme's hover
+ * settings (`hover.brightness`, `hover.glow`: every toolbar icon's) where it gives them, else the icon's own.
+ */
+const hoverFiltersOf = (icon: AnimatedToolbarIcon, theme: ThemeHover | undefined) => {
     const filters: Filter[] = [];
+    const brightness = theme ? theme.brightness : icon.hoverBrightness;
 
-    if (icon.hoverBrightness !== 1) {
-        const brightness = new ColorMatrixFilter();
+    if (brightness !== 1) {
+        const filter = new ColorMatrixFilter();
 
-        brightness.brightness(icon.hoverBrightness, false);
-        filters.push(brightness);
+        filter.brightness(brightness, false);
+        filters.push(filter);
     }
 
-    if (icon.hoverGlow) filters.push(new DropShadowFilter({ offset: { x: 2, y: 2 }, blur: 2.5, quality: 4, color: Number.parseInt(icon.hoverGlow.slice(1), 16), alpha: icon.hoverGlowAlpha }));
+    if (theme) {
+        if (theme.glow !== undefined) filters.push(new DropShadowFilter({ offset: theme.glowOffset, blur: theme.glowBlur, quality: 4, color: theme.glow & 0xffffff, alpha: (theme.glow >>> 24) / 255 }));
+    } else if (icon.hoverGlow) {
+        filters.push(new DropShadowFilter({ offset: { x: 2, y: 2 }, blur: 2.5, quality: 4, color: Number.parseInt(icon.hoverGlow.slice(1), 16), alpha: icon.hoverGlowAlpha }));
+    }
 
     return filters;
 };
@@ -105,7 +113,8 @@ const Shine = ({ icon, frame }: { icon: AnimatedToolbarIcon; frame: number }) =>
 export const AnimatedToolbarIconView = ({ icon, hovered, layout }: { icon: AnimatedToolbarIcon; hovered: boolean; layout?: BoxLayout }) => {
     // How far into the hover, set from animation frames only; 0 again as the pointer leaves.
     const [ elapsed, setElapsed ] = useState(0);
-    const hoverFilters = useMemo(() => hoverFiltersOf(icon), [ icon ]);
+    const themeHover = useThemeHover();
+    const hoverFilters = useMemo(() => hoverFiltersOf(icon, themeHover), [ icon, themeHover ]);
 
     useEffect(() => {
         if (!hovered) return;

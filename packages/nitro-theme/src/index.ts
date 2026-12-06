@@ -147,6 +147,7 @@ export * from './utils/skinLayers';
 export * from './utils/spriteFrame';
 export * from './utils/textStyles';
 export * from './utils/themeAssetBundle';
+export * from './utils/themeLook';
 export * from './utils/themeRegistry';
 export * from './utils/themeSprites';
 export * from './utils/ThemeVariant';

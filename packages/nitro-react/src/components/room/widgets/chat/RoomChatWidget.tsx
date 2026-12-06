@@ -1,5 +1,6 @@
 import { useRoom } from '#base/context/room';
 import { useConfigValue } from '#base/context/system';
+import { parseThemeStyles, THEME_STYLES_KEY, themeSwitchOf } from '#base/theme';
 
 import { ChatFlowProvider } from './ChatFlowProvider';
 import { ChatHistoryTray } from './ChatHistoryTray';
@@ -19,13 +20,7 @@ import { RoomChatBubbles } from './RoomChatBubbles';
  * with a style property `chat.history.window` of 1 - its `templates.styles` entry, there only while
  * the theme is in the player's chain, so another theme (Habbo's own) keeps Habbo's tray.
  */
-const CHAT_HISTORY_WINDOW_STYLE = /:chat\.history\.window$/;
-
-const useChatHistoryAsWindow = (): boolean => {
-    const styles = useConfigValue<Record<string, unknown>>('templates.styles');
-
-    return !!styles && (typeof styles === 'object') && Object.entries(styles).some(([ key, value ]) => CHAT_HISTORY_WINDOW_STYLE.test(key) && (Number(value) === 1));
-};
+const useChatHistoryAsWindow = (): boolean => themeSwitchOf(parseThemeStyles(useConfigValue<unknown>(THEME_STYLES_KEY)), 'chat.history.window');
 
 export const RoomChatWidget = () => {
     const room = useRoom();
